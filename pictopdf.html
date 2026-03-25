@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>无损乐谱 PDF 合并工具</title>
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f0f2f5; display: flex; flex-direction: column; align-items: center; padding: 40px; }
+        .box { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.1); width: 100%; max-width: 500px; text-align: center; }
+        .drop-zone { border: 2px dashed #007bff; border-radius: 8px; padding: 40px; cursor: pointer; transition: 0.3s; background: #f8fbff; margin: 20px 0; }
+        .drop-zone:hover { background: #eef6ff; border-color: #0056b3; }
+        .btn { background: #007bff; color: white; border: none; padding: 12px 24px; border-radius: 6px; cursor: pointer; font-size: 16px; font-weight: bold; width: 100%; }
+        .btn:disabled { background: #ccc; cursor: not-allowed; }
+        #status { margin-top: 15px; font-size: 14px; color: #666; }
+        .file-list { text-align: left; font-size: 13px; color: #444; margin-top: 10px; max-height: 150px; overflow-y: auto; }
+    </style>
+</head>
+<body>
+
+<div class="box">
+    <h2>🎼 无损乐谱合并</h2>
+    <p style="color: #888; font-size: 14px;">100% 原始画质 · 自动分页 · 本地处理</p>
+    
+    <div class="drop-zone" onclick="document.getElementById('fileInput').click()" id="dropZone">
+        将多张乐谱图片拖到这里<br>或点击选择文件
+        <input type="file" id="fileInput" multiple accept="image/jpeg,image/png" style="display:none">
+    </div>
+
+    <div id="fileList" class="file-list"></div>
+    <div id="status"></div>
+    
+    <button id="generateBtn" class="btn" disabled onclick="generatePDF()">生成合并后的高清 PDF</button>
+</div>
+
+<script>
+    const fileInput = document.getElementById('fileInput');
+    const generateBtn = document.getElementById('generateBtn');
+    const status = document.getElementById('status');
+    const fileList = document.getElementById('fileList');
+    let selectedFiles = [];
+
+    // 处理文件选择
+    fileInput.onchange = (e) => handleFiles(e.target.files);
+
+    function handleFiles(files) {
+        selectedFiles = Array.from(files);
+        if (selectedFiles.length > 0) {
+            fileList.innerHTML = "已选择: <br>" + selectedFiles.map(f => `📄 ${f.name}`).join('<br>');
+            generateBtn.disabled = false;
+            status.innerText = `准备就绪，共 ${selectedFiles.length} 张图片`;
+        }
+    }
+
+    async function generatePDF() {
+        const { PDFDocument } = PDFLib;
+        const pdfDoc = await PDFDocument.create();
+        
+        status.innerText = "正在无损转换，请稍候...";
+        generateBtn.disabled = true;
+
+        try {
+            for (const file of selectedFiles) {
+                const arrayBuffer = await file.arrayBuffer();
+                let image;
+                
+                // 根据格式嵌入图片（无损）
+                if (file.type === 'image/jpeg' || file.type === 'image/jpg') {
+                    image = await pdfDoc.embedJpg(arrayBuffer);
+                } else if (file.type === 'image/png') {
+                    image = await pdfDoc.embedPng(arrayBuffer);
+                }
+
+                // 获取图片原始尺寸
+                const { width, height } = image.scale(1);
+                
+                // 添加新页面，尺寸与图片完全一致
+                const page = pdfDoc.addPage([width, height]);
+                
+                // 将图片绘制到整个页面
+                page.drawImage(image, {
+                    x: 0,
+                    y: 0,
+                    width: width,
+                    height: height,
+                });
+            }
+
+            const pdfBytes = await pdfDoc.save();
+            
+            // 触发下载
+            const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = "高清合并乐谱.pdf";
+            link.click();
+            
+            status.innerText = "✅ 生成成功！已自动下载。";
+        } catch (error) {
+            console.error(error);
+            status.innerText = "❌ 发生错误，请确保文件是标准的 JPG/PNG。";
+        } finally {
+            generateBtn.disabled = false;
+        }
+    }
+
+    // 拖拽逻辑支持
+    const dropZone = document.getElementById('dropZone');
+    dropZone.ondragover = (e) => { e.preventDefault(); dropZone.style.background = "#eef6ff"; };
+    dropZone.ondragleave = () => { dropZone.style.background = "#f8fbff"; };
+    dropZone.ondrop = (e) => {
+        e.preventDefault();
+        handleFiles(e.dataTransfer.files);
+    };
+</script>
+
+</body>
+</html>
